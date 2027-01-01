@@ -84,6 +84,38 @@ afterAll(async () => {
   }
 });
 
+describe('first run of an installed app', () => {
+  it('reports that setup is needed and self-locks after the first admin exists', async () => {
+    // This suite's database is prepared by the test itself (users already exist),
+    // so the setup endpoint must refuse — that is exactly the production guard.
+    const status = await call('GET', '/api/setup/status');
+    expect(status.status).toBe(200);
+    expect(status.json.needsSetup).toBe(false);
+    expect(status.json.users).toBeGreaterThan(0);
+
+    const bootstrap = await call('POST', '/api/setup/first-admin', {
+      companyName: 'شركة أخرى',
+      username: 'intruder',
+      password: 'Intruder@123',
+      displayName: 'Intruder',
+      currencyCode: 'USD',
+    });
+    expect(bootstrap.status).toBe(409);
+    expect(bootstrap.json.error.code).toBe('CONFLICT');
+  });
+
+  it('validates the setup payload', async () => {
+    const bad = await call('POST', '/api/setup/first-admin', {
+      companyName: '',
+      username: 'x',
+      password: 'short',
+      displayName: '',
+      currencyCode: 'US',
+    });
+    expect(bad.status).toBe(422);
+  });
+});
+
 describe('security', () => {
   it('rejects unauthenticated requests', async () => {
     const res = await call('GET', '/api/branches');

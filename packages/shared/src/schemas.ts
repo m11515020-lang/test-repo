@@ -185,3 +185,19 @@ export const auditQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(200).default(50),
 });
+
+export const setupStatusSchema = z.object({});
+
+export const bootstrapSchema = z.object({
+  companyName: z.string().min(1, 'اسم الشركة مطلوب').max(160),
+  username: z
+    .string()
+    .min(2)
+    .max(64)
+    .regex(/^[A-Za-z0-9_.-]+$/, 'أحرف وأرقام و _ . - فقط'),
+  password: z.string().min(8, 'كلمة المرور 8 أحرف على الأقل').max(256),
+  displayName: z.string().min(1).max(120),
+  currencyCode: z.string().regex(/^[A-Za-z]{3}$/, 'رمز العملة 3 أحرف'),
+  currencyName: z.string().max(80).optional(),
+  baseCountryMinorUnit: z.number().int().min(0).max(3).optional(),
+});

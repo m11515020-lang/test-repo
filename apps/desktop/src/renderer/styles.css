@@ -738,6 +738,10 @@ tbody tr:last-child td {
   box-shadow: var(--shadow);
 }
 
+.login-card-wide {
+  width: min(760px, 100%);
+}
+
 .login-brand {
   display: flex;
   align-items: center;

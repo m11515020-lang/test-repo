@@ -6,38 +6,9 @@
  * except to ensure the canonical permission set exists.
  */
 import { hash } from '@node-rs/argon2';
-import { PERMISSIONS } from '@isp/shared';
+import { PERMISSIONS, ROLE_DESCRIPTIONS, ROLE_PERMISSIONS } from '@isp/shared';
 import { initDb, closeDb } from './client';
 import { runMigrations, resolveSqliteUrl } from './migrate';
-
-const ROLE_PERMISSIONS: Record<string, string[]> = {
-  Admin: PERMISSIONS.map((p) => p.key),
-  Manager: [
-    'dashboard.view',
-    'branches.view',
-    'branches.manage',
-    'pricing.view',
-    'pricing.manage',
-    'users.view',
-    'invoices.view',
-    'invoices.create',
-    'audit.view',
-  ],
-  Accountant: [
-    'dashboard.view',
-    'branches.view',
-    'pricing.view',
-    'invoices.view',
-    'audit.view',
-  ],
-  Cashier: [
-    'dashboard.view',
-    'branches.view',
-    'pricing.view',
-    'invoices.view',
-    'invoices.create',
-  ],
-};
 
 async function main(): Promise<void> {
   // The seed is a development convenience; the app itself migrates at service start.
@@ -59,7 +30,7 @@ async function main(): Promise<void> {
     const role = await prisma.role.upsert({
       where: { name: roleName },
       update: {},
-      create: { name: roleName, isSystem: true },
+      create: { name: roleName, isSystem: true, description: ROLE_DESCRIPTIONS[roleName] ?? null },
     });
     for (const key of keys) {
       const perm = await prisma.permission.findUniqueOrThrow({ where: { key } });

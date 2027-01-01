@@ -12,7 +12,13 @@ import { registerInvoiceRoutes } from './routes/invoices';
 
 // /ws authenticates itself from the ?token= query string inside the socket handler
 // (browsers cannot set an Authorization header on a WebSocket handshake).
-const PUBLIC_PATHS = new Set(['/api/health', '/api/auth/login', '/ws']);
+const PUBLIC_PATHS = new Set([
+  '/api/health',
+  '/api/auth/login',
+  '/ws',
+  '/api/setup/status',
+  '/api/setup/first-admin',
+]);
 
 export interface ServerOptions {
   db: () => Db;

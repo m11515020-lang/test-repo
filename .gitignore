@@ -10,3 +10,5 @@ data/
 release/
 coverage/
 .DS_Store
+build/
+.tmpdb/

@@ -9,5 +9,6 @@ export * from './currencies';
 export * from './catalog';
 export * from './users';
 export * from './company';
+export * from './setup';
 export * from './auditQuery';
 export * from './dashboard';

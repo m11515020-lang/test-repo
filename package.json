@@ -19,12 +19,21 @@
     "dev:desktop": "npm run build:deps && npm run build:service && npm run dev -w @isp/desktop",
     "start": "npm run build && electron apps/desktop",
     "db:migrate": "npm run db:migrate -w @isp/db",
-    "db:seed": "npm run build:deps && npm run db:seed -w @isp/db"
+    "db:seed": "npm run build:deps && npm run db:seed -w @isp/db",
+    "icon": "node scripts/make-icon.mjs",
+    "runtime": "node scripts/build-service-runtime.mjs",
+    "dist:win": "npm run build && npm run icon && npm run runtime && npm run dist:win -w @isp/desktop",
+    "dist:dir": "npm run build && npm run icon && npm run runtime && npm run dist:dir -w @isp/desktop",
+    "app": "npm run build && npm run runtime && electron apps/desktop",
+    "prisma:generate": "prisma generate --schema packages/db/prisma/schema.prisma"
   },
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
     "@prisma/adapter-libsql": "^6.19.3"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5"
   }
 }

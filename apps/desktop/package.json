@@ -7,7 +7,10 @@
     "build:renderer": "vite build",
     "build:electron": "tsc -p tsconfig.electron.json",
     "dev": "npm run build:electron && concurrently \"vite --host 127.0.0.1 --port 5173\" \"wait-on tcp:127.0.0.1:5173 && electron .\"",
-    "start": "electron ."
+    "start": "electron .",
+    "dist:win": "electron-builder --win --x64 --config electron-builder.yml",
+    "dist:dir": "electron-builder --dir --config electron-builder.yml",
+    "pack:icon": "node ../../scripts/make-icon.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",
@@ -18,11 +21,17 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.0",
     "concurrently": "^9.0.0",
-    "electron": "^45.0.0",
+    "electron": "45.8.3",
+    "electron-builder": "^25.1.8",
     "jsdom": "^25.0.1",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
     "vitest": "^3.2.7",
     "wait-on": "^8.0.0"
-  }
+  },
+  "description": "ISP-in-a-Box — تطبيق سطح مكتب لإدارة مزودي خدمات الإنترنت (Electron + React + خدمة محلية + SQLite/Prisma)",
+  "author": {
+    "name": "ISP-in-a-Box"
+  },
+  "license": "UNLICENSED"
 }

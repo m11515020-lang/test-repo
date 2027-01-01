@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { authenticate, changePassword, login, logout, requirePermission, toAuthUser } from '@isp/core';
-import { changePasswordSchema, loginSchema } from '@isp/shared';
+import { authenticate, bootstrapFirstAdmin, changePassword, login, logout, requirePermission, setupStatus, toAuthUser } from '@isp/core';
+import { bootstrapSchema, changePasswordSchema, loginSchema } from '@isp/shared';
 import { actorOf, parse, sendError } from '../http';
 import { emit } from '../events';
 import type { ServiceContext } from '../context';
@@ -66,6 +66,27 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: ServiceContext): v
     try {
       const actor = actorOf(request);
       return reply.send({ permissions: actor.permissions });
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
+
+  /** Public: drives the first-run screen of a freshly installed app. */
+  app.get('/api/setup/status', async (_request, reply) => {
+    try {
+      return reply.send(await setupStatus(ctx.db()));
+    } catch (err) {
+      return sendError(reply, err);
+    }
+  });
+
+  /** Public, but self-locking: refuses to run once any user exists. */
+  app.post('/api/setup/first-admin', async (request, reply) => {
+    try {
+      const input = parse(bootstrapSchema, request.body);
+      const result = await bootstrapFirstAdmin(ctx.db(), input);
+      emit('setup.completed', { userId: result.userId });
+      return reply.status(201).send({ ok: true, ...result });
     } catch (err) {
       return sendError(reply, err);
     }

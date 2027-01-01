@@ -22,11 +22,34 @@ export interface MigrationResult {
   alreadyApplied: string[];
 }
 
-const MIGRATIONS_DIR = path.resolve(__dirname, '../prisma/migrations');
+/**
+ * Where the migration SQL lives depends on how the code is loaded:
+ *   dev / workspace : packages/db/dist      → ../prisma/migrations
+ *   packaged server : .../@isp/db/dist      → ../prisma/migrations (inside the package)
+ *   packaged runtime: build/service/index.js → ./prisma/migrations
+ * All candidates are tried; ISP_MIGRATIONS_DIR overrides everything.
+ */
+function resolveMigrationsDir(): string {
+  if (process.env.ISP_MIGRATIONS_DIR) return path.resolve(process.env.ISP_MIGRATIONS_DIR);
+  const candidates = [
+    path.resolve(__dirname, '../prisma/migrations'),
+    path.resolve(__dirname, '../../prisma/migrations'),
+    path.resolve(process.cwd(), 'prisma/migrations'),
+    (process as NodeJS.Process & { resourcesPath?: string }).resourcesPath
+      ? path.resolve((process as NodeJS.Process & { resourcesPath?: string }).resourcesPath!, 'service/prisma/migrations')
+      : '',
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  throw new Error(
+    `لم يتم العثور على ملفات الهجرة. تم البحث في:\n${candidates.join('\n')}`,
+  );
+}
 
 function listMigrations(): Array<{ name: string; sql: string; checksum: string }> {
-  if (!fs.existsSync(MIGRATIONS_DIR)) return [];
-  return fs
+  const MIGRATIONS_DIR = resolveMigrationsDir();
+  const migrations = fs
     .readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
     .filter((d) => d.isDirectory())
     .map((d) => d.name)
@@ -40,6 +63,12 @@ function listMigrations(): Array<{ name: string; sql: string; checksum: string }
         checksum: crypto.createHash('sha256').update(sql).digest('hex'),
       };
     });
+
+  if (migrations.length === 0) {
+    // Never start on an empty schema silently: the app would fail on the first login.
+    throw new Error(`لا توجد ملفات هجرة في ${MIGRATIONS_DIR}`);
+  }
+  return migrations;
 }
 
 /** Execute raw SQL script (split on statement boundaries, Prisma-style). */
