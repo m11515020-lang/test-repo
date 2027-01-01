@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { runMigrations, initDb, closeDb } from '@isp/db';
+import { runMigrations, initDb, closeDb, toSqliteUrl } from '@isp/db';
 import type { Db } from '@isp/db';
 import { PERMISSIONS } from '@isp/shared';
 import { hashPassword, type Actor } from '../src';
@@ -23,7 +23,7 @@ export interface TestCtx {
  * then a minimal but realistic seed (permissions, roles, users, base currency).
  */
 export async function createTestCtx(): Promise<TestCtx> {
-  const url = `file:${path.join(os.tmpdir(), `isp-test-${crypto.randomUUID()}.db`)}`;
+  const url = toSqliteUrl(path.join(os.tmpdir(), `isp-test-${crypto.randomUUID()}.db`));
   await runMigrations(url);
   const db = await initDb(url);
 

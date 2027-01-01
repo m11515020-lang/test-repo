@@ -47,7 +47,8 @@ export async function startService(appPath: string, dataDir: string, timeoutMs =
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
       ISP_DATA_DIR: dataDir,
-      DATABASE_URL: `file:${path.join(dataDir, 'isp.db')}`,
+      // forward slashes: libsql parses file: URLs, not Windows backslashes
+      DATABASE_URL: `file:${path.join(dataDir, 'isp.db').replace(/\\/g, '/')}`,
       ISP_SERVICE_PORT: '0', // let the OS pick a free loopback port
     },
     stdio: ['ignore', 'pipe', 'pipe'],

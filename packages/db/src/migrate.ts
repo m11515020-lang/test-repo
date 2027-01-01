@@ -134,11 +134,25 @@ export async function runMigrations(databaseUrl: string): Promise<MigrationResul
   return { applied, alreadyApplied };
 }
 
+/**
+ * Build a SQLite URL from a filesystem path, portable across Windows and POSIX.
+ * libsql wants forward slashes: `file:C:/Users/x/AppData/isp.db` on Windows.
+ */
+export function toSqliteUrl(filePathOrUrl: string): string {
+  if (/^(file|libsql|https?|wss?):\/\//.test(filePathOrUrl) || filePathOrUrl.startsWith('file:')) {
+    return filePathOrUrl.replace(/\\/g, '/');
+  }
+  return `file:${filePathOrUrl.replace(/\\/g, '/')}`;
+}
+
 /** Ensure the parent directory of a file: URL exists (SQLite cannot create directories). */
 export function ensureDbDir(url: string): void {
-  if (!url.startsWith('file:')) return;
-  const filePath = url.replace(/^file:/, '');
-  if (filePath.includes(':')) return; // non-file libsql targets (http/turso)
+  const isFileUrl = url.startsWith('file:');
+  const isWindowsPath = /^[A-Za-z]:[\\/]/.test(url);
+  if (!isFileUrl && !isWindowsPath) return; // remote libsql target (http/https/libsql)
+  const raw = isFileUrl ? url.slice('file:'.length) : url;
+  const filePath = raw.split('?')[0];
+  if (!filePath) return;
   const dir = path.dirname(filePath);
   if (dir && dir !== '.') fs.mkdirSync(dir, { recursive: true });
 }
@@ -152,5 +166,5 @@ export function resolveSqliteUrl(): string {
   const dataDir =
     process.env.ISP_DATA_DIR ?? path.resolve(__dirname, '../../../data');
   fs.mkdirSync(dataDir, { recursive: true });
-  return `file:${path.join(dataDir, 'isp.db')}`;
+  return toSqliteUrl(path.join(dataDir, 'isp.db'));
 }

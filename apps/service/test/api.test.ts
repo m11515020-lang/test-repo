@@ -9,12 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { closeDb, getPrisma, initDb, runMigrations } from '@isp/db';
+import { closeDb, getPrisma, initDb, runMigrations, toSqliteUrl } from '@isp/db';
 import { hashPassword } from '@isp/core';
 import { PERMISSIONS } from '@isp/shared';
 import { buildServer } from '../src/server';
 
-const url = `file:${path.join(os.tmpdir(), `isp-api-${crypto.randomUUID()}.db`)}`;
+const url = toSqliteUrl(path.join(os.tmpdir(), `isp-api-${crypto.randomUUID()}.db`));
 let app: FastifyInstance;
 let base = '';
 let adminToken = '';

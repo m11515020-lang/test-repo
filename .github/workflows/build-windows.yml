@@ -36,7 +36,20 @@ jobs:
         run: npm run build
 
       - name: Run unit and integration tests
-        run: npm test
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-output.txt
+
+      # Surfaces the real failure reason as a workflow annotation, which is
+      # readable through the API even where full job logs are not reachable.
+      - name: Report test failures
+        if: failure()
+        shell: bash
+        run: |
+          tail -c 1200 test-output.txt | while IFS= read -r line; do
+            echo "::error title=Test failure::${line}"
+          done
 
       - name: Build app icon
         run: npm run icon

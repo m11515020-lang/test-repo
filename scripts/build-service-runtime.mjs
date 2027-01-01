@@ -45,6 +45,21 @@ const RUNTIME_DEPS = {
   zod: '^4.0.0',
 };
 
+/** Recursive byte size — `du` does not exist on Windows. */
+function dirSize(dir) {
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += dirSize(full);
+    else if (entry.isFile()) total += fs.statSync(full).size;
+  }
+  return total;
+}
+
+function formatSize(bytes) {
+  return `${(bytes / 1024 / 1024).toFixed(0)} MB`;
+}
+
 function log(msg) {
   console.log(`[build-runtime] ${msg}`);
 }
@@ -163,7 +178,9 @@ async function main() {
   if (targetPlatform !== process.platform || targetArch !== process.arch) {
     npmArgs.push(`--os=${targetPlatform}`, `--cpu=${targetArch}`);
   }
-  execFileSync('npm', npmArgs, { cwd: outDir, stdio: 'inherit' });
+  // Windows has no `npm` shim on PATH for spawn without a shell — use npm.cmd.
+  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  execFileSync(npmBin, npmArgs, { cwd: outDir, stdio: 'inherit' });
 
   // 4) Workspace packages (after npm install so they are not pruned)
   copyWorkspacePackage('shared', 'shared');
@@ -193,8 +210,7 @@ async function main() {
     'مجلد الهجرات داخل حزمة التشغيل',
   );
 
-  const size = execFileSync('du', ['-sh', outDir], { encoding: 'utf8' }).split('\t')[0];
-  log(`done → ${path.relative(root, outDir)} (${size})`);
+  log(`done → ${path.relative(root, outDir)} (${formatSize(dirSize(outDir))})`);
   log('runtime entry: build/service/index.js');
 }
 
