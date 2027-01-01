@@ -28,6 +28,9 @@ extraResources:
       - '**/*'
 
 asar: true
+# Nothing in the app folder is native: the service ships prebuilt under resources/.
+npmRebuild: false
+buildDependenciesFromSource: false
 compression: normal
 removePackageScripts: true
 
