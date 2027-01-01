@@ -76,7 +76,8 @@ function connectSocket(token: string): void {
 }
 
 async function bootService(): Promise<void> {
-  const dataDir = app.getPath('userData');
+  // One predictable folder: %APPDATA%\ISP-in-a-Box\data (see docs/RELEASE-NOTES-windows.md)
+  const dataDir = path.join(app.getPath('userData'), 'data');
   service = await startService(app.getAppPath(), dataDir);
   baseUrl = `http://127.0.0.1:${service.port}`;
   service.onExit((code) => {

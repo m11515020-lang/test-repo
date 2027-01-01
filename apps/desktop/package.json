@@ -32,5 +32,6 @@
   "author": {
     "name": "ISP-in-a-Box"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "productName": "ISP-in-a-Box"
 }
