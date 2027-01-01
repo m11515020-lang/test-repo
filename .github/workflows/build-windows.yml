@@ -16,10 +16,7 @@ on:
 jobs:
   windows:
     name: Windows x64 installer
-    runs-permissions:
-  contents: write
-
-on: windows-latest
+    runs-on: windows-latest
     timeout-minutes: 45
 
     steps:
@@ -29,10 +26,7 @@ on: windows-latest
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-versipermissions:
-  contents: write
-
-on: '22'
+          node-version: '22'
           cache: npm
 
       - name: Install dependencies
@@ -101,21 +95,11 @@ on: '22'
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="desktop-v$(node -p "require('./apps/desktop/package.json').version")"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
-            --title "ISP-in-a-Box — تطبيق سطح المكتب $TAG" \
-            --prerelease \
-            --notes "مثبت Windows 64-bit لتطبيق ISP-in-a-Box (يُبنى تلقائياً من الفرع \`$GITHUB_REF_NAME\`).
-
-## التنزيل
-- \`ISP-in-a-Box-*-setup.exe\` — المثبت (موصى به: اختصارات + إلغاء تثبيت).
-- \`ISP-in-a-Box-*-portable.exe\` — نسخة محمولة بلا تثبيت.
-
-## قبل التشغيل
-1. الملفات **غير موقعة رقمياً**، لذا سيظهر تحذير SmartScreen: اضغط *More info → Run anyway*.
-2. عند أول تشغيل يطلب إنشاء الشركة ومدير النظام وكلمة المرور.
-3. البيانات تُحفظ محلياً فقط في \`%APPDATA%\\ISP-in-a-Box\\data\\isp.db\` — لا يحتاج إنترنت ولا سحابة.
-
-## غير مُتحقق منه بعد
-لم تُجرَّب نافذة التطبيق على جهاز Windows حقيقي، ولا RouterOS. البناء والاختبارات الآلية (41 اختباراً) نجحت على \`windows-latest\`."
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "ISP-in-a-Box — Windows x64 $TAG" \
+              --prerelease \
+              --notes-file docs/RELEASE-NOTES-windows.md
+          fi
           gh release upload "$TAG" release/*.exe --clobber
-          echo "Release: $(gh release view "$TAG" --json url -q .url)"
+          gh release view "$TAG" --json url -q .url
