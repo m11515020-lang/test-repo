@@ -1,0 +1,64 @@
+# electron-builder — Windows desktop packaging for ISP-in-a-Box.
+#
+# The local service is NOT packed inside app.asar: it is shipped as a real folder
+# under resources/service (see extraResources) so Node can resolve its native
+# modules (.node files) and read the SQL migrations from disk.
+appId: com.ispinabox.desktop
+productName: ISP-in-a-Box
+# Pinned so packaging works even when the runtime binary is fetched later.
+electronVersion: 45.8.3
+copyright: ISP-in-a-Box
+directories:
+  output: ../../release
+  buildResources: ../../build-assets
+
+# Only what the app needs at runtime. Everything else (sources, tests) stays out.
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+  - '!**/*.map'
+  - '!**/test/**'
+  - '!**/*.ts'
+
+extraResources:
+  - from: ../../build/service
+    to: service
+    filter:
+      - '**/*'
+
+asar: true
+# Nothing in the app folder is native: the service ships prebuilt under resources/.
+npmRebuild: false
+buildDependenciesFromSource: false
+compression: normal
+removePackageScripts: true
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  icon: ../../build-assets/icon.ico
+  requestedExecutionLevel: asInvoker
+  artifactName: ${productName}-${version}-${arch}-setup.${ext}
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: ISP-in-a-Box
+  deleteAppDataOnUninstall: false # never destroy business data on uninstall
+  # Arabic first: the product is Arabic-first; English kept for admins who need it.
+  installerLanguages:
+    - ar_SA
+    - en_US
+  displayLanguageSelector: true
+  runAfterFinish: true
+
+portable:
+  artifactName: ${productName}-${version}-portable.${ext}

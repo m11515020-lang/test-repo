@@ -1,0 +1,14 @@
+node_modules/
+dist/
+dist-electron/
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.env
+release/
+coverage/
+.DS_Store
+build/
+.tmpdb/

@@ -1,0 +1,20 @@
+{
+  "name": "@isp/core",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@isp/db": "0.1.0",
+    "@isp/shared": "0.1.0",
+    "@node-rs/argon2": "^2.2.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^3.2.7"
+  }
+}

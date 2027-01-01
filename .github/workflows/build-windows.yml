@@ -1,0 +1,116 @@
+name: Build Windows desktop app
+
+# Produces the real Windows desktop artifacts (NSIS installer + portable exe).
+# Runs on a genuine windows-latest runner because the Electron runtime and the
+# Windows native modules (libsql, argon2) must be the real win32-x64 binaries.
+permissions:
+  contents: write
+
+on:
+  push:
+    branches:
+      - 'arena/**'
+      - main
+  workflow_dispatch:
+
+jobs:
+  windows:
+    name: Windows x64 installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate --schema packages/db/prisma/schema.prisma
+
+      - name: Type-check and build all packages
+        run: npm run build
+
+      - name: Run unit and integration tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee test-output.txt
+
+      - name: Build app icon
+        run: npm run icon
+
+      - name: Package the local service runtime (win32-x64)
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/build-service-runtime.mjs 2>&1 | tee runtime-output.txt
+
+      - name: Build Windows installer and portable app
+        shell: bash
+        run: |
+          set -o pipefail
+          # --publish never: the artifact is uploaded by this workflow, not by
+          # electron-builder (which otherwise tries to create a release in CI).
+          npx electron-builder --win --x64 --publish never --config electron-builder.yml 2>&1 | tee builder-output.txt
+        working-directory: apps/desktop
+
+      # Runs the exact service bundle that ships inside the installer, from the
+      # unpacked app folder, against a throwaway database: a real install simulation.
+      - name: Smoke-test the service inside the packaged app
+        shell: bash
+        run: |
+          set -o pipefail
+          SERVICE="release/win-unpacked/resources/service/index.js"
+          ls -l "$(dirname "$SERVICE")"
+          node scripts/smoke-packaged-service.mjs --service "$SERVICE" --port 8931 2>&1 | tee smoke-output.txt
+          echo "::notice title=Packaged service smoke::$(tail -25 smoke-output.txt | tr '\n' ' ' | tail -c 3000)"
+
+      - name: Show produced artifacts
+        shell: pwsh
+        run: Get-ChildItem -Recurse release | Select-Object FullName, Length
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: isp-in-a-box-windows-x64
+          path: |
+            release/*.exe
+            release/*.blockmap
+          if-no-files-found: error
+          retention-days: 30
+
+      # Last step: surfaces the real failure reason as a workflow annotation, which
+      # is readable through the API even where full job logs are not reachable.
+      - name: Report failure details
+        if: failure()
+        shell: bash
+        run: |
+          for f in test-output.txt runtime-output.txt apps/desktop/builder-output.txt smoke-output.txt; do
+            [ -f "$f" ] || continue
+            echo "::error title=${f}::$(tail -c 4000 "$f" | tr '\n' ' ' | tail -c 3000)"
+          done
+
+      # Stable, login-free download page: github.com/<owner>/<repo>/releases
+      - name: Publish installers to a GitHub Release
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="desktop-v$(node -p "require('./apps/desktop/package.json').version")"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "ISP-in-a-Box — Windows x64 $TAG" \
+              --prerelease \
+              --notes-file docs/RELEASE-NOTES-windows.md
+          fi
+          gh release upload "$TAG" release/*.exe --clobber
+          gh release view "$TAG" --json url -q .url

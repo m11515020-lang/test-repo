@@ -1,0 +1,264 @@
+// ISP-in-a-Box — Phase 1 schema: foundation, users, branches, pricing.
+// Amounts: BigInt in smallest currency unit. No float anywhere.
+// IDs: UUID. branchId present for future multi-branch server readiness.
+
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id                String    @id @default(uuid())
+  name              String
+  logoPath          String?
+  phone             String?
+  email             String?
+  address           String?
+  defaultCurrencyId String?
+  defaultCurrency   Currency? @relation(fields: [defaultCurrencyId], references: [id])
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+}
+
+model Currency {
+  id        String         @id @default(uuid())
+  code      String         @unique
+  name      String
+  symbol    String?
+  minorUnit Int            @default(2)
+  isBase    Boolean        @default(false)
+  isActive  Boolean        @default(true)
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+  rates     ExchangeRate[]
+  prices    Price[]
+  branches  Branch[]
+  invoices  Invoice[]
+  company   Company[]
+}
+
+model ExchangeRate {
+  id            String    @id @default(uuid())
+  currencyId    String
+  currency      Currency  @relation(fields: [currencyId], references: [id])
+  // rate to base currency × 1_000_000 (integer, no float)
+  rateMicro     BigInt
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+
+  @@index([currencyId, effectiveFrom])
+}
+
+model Branch {
+  id            String    @id @default(uuid())
+  code          String    @unique
+  name          String
+  logoPath      String?
+  address       String?
+  supportPhones String? // JSON array of strings
+  managerName   String?
+  currencyId    String?
+  currency      Currency? @relation(fields: [currencyId], references: [id])
+  settings      String? // JSON object: hotspot/print settings (edited in phase 5)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  users         User[]
+  invoices      Invoice[]
+}
+
+model Role {
+  id          String           @id @default(uuid())
+  name        String           @unique
+  description String?
+  isSystem    Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  permissions RolePermission[]
+  users       User[]
+}
+
+model Permission {
+  id    String           @id @default(uuid())
+  key   String           @unique
+  name  String
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model User {
+  id                 String    @id @default(uuid())
+  username           String    @unique
+  passwordHash       String
+  displayName        String
+  roleId             String
+  role               Role      @relation(fields: [roleId], references: [id])
+  branchId           String?
+  branch             Branch?   @relation(fields: [branchId], references: [id])
+  isActive           Boolean   @default(true)
+  failedAttempts     Int       @default(0)
+  lockedUntil        DateTime?
+  mustChangePassword Boolean   @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  sessions           Session[]
+}
+
+model Session {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String    @unique
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  lastSeenAt DateTime  @default(now())
+  ip         String?
+  userAgent  String?
+  revokedAt  DateTime?
+
+  @@index([userId])
+}
+
+model Package {
+  id            String   @id @default(uuid())
+  name          String
+  description   String?
+  durationDays  Int
+  quotaMB       Int? // null = unlimited
+  speedDownKbps Int?
+  speedUpKbps   Int?
+  branchId      String? // null = global
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Product {
+  id          String   @id @default(uuid())
+  name        String
+  sku         String?  @unique
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model CardProduct {
+  id           String   @id @default(uuid())
+  name         String
+  validityDays Int
+  quotaMB      Int? // null = unlimited
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model ServiceItem {
+  id        String   @id @default(uuid())
+  kind      String // INSTALLATION | MAINTENANCE | FINE | OTHER
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model TaxRate {
+  id        String   @id @default(uuid())
+  name      String
+  rateBp    Int // basis points: 500 = 5%
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Price {
+  id            String   @id @default(uuid())
+  itemKind      String // PACKAGE | PRODUCT | CARD_PRODUCT | SERVICE
+  itemId        String
+  scope         String   @default("GLOBAL") // GLOBAL | BRANCH | AGENT
+  scopeId       String?
+  currencyId    String
+  currency      Currency @relation(fields: [currencyId], references: [id])
+  amountMinor   BigInt // smallest unit
+  effectiveFrom DateTime
+  effectiveTo   DateTime?
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  @@index([itemKind, itemId, scope, scopeId, effectiveFrom])
+}
+
+model Invoice {
+  id                String        @id @default(uuid())
+  number            String        @unique
+  branchId          String?
+  branch            Branch?       @relation(fields: [branchId], references: [id])
+  customerType      String        @default("WALKIN") // SUBSCRIBER | AGENT | WALKIN
+  customerId        String?
+  currencyId        String
+  currency          Currency      @relation(fields: [currencyId], references: [id])
+  // snapshot: rate of invoice currency to base × 1_000_000 at issue time
+  exchangeRateMicro BigInt
+  subtotalMinor     BigInt
+  taxMinor          BigInt        @default(0)
+  discountMinor     BigInt        @default(0)
+  totalMinor        BigInt
+  status            String        @default("DRAFT") // DRAFT | PAID | REFUNDED | VOID
+  createdBy         String?
+  createdAt         DateTime      @default(now())
+  lines             InvoiceLine[]
+
+  @@index([branchId, createdAt])
+}
+
+model InvoiceLine {
+  id                  String  @id @default(uuid())
+  invoiceId           String
+  invoice             Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  itemKind            String
+  itemId              String
+  itemName            String // snapshot
+  qty                 Int     @default(1)
+  amountMinor         BigInt // unit price snapshot, in invoice currency
+  currencyId          String
+  originalAmountMinor BigInt? // snapshot before currency conversion (if different)
+  originalCurrencyId  String?
+
+  @@index([invoiceId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  action     String
+  entityType String
+  entityId   String?
+  before     String? // JSON
+  after      String? // JSON
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model Setting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
