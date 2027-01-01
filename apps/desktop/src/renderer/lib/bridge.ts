@@ -49,8 +49,51 @@ const electron = typeof window !== 'undefined' ? window.isp : undefined;
 
 export const isElectron = Boolean(electron);
 
+/**
+ * Browser-mode token storage.
+ *
+ * sessionStorage is not always available: a preview pane (or any sandboxed iframe)
+ * can throw a SecurityError on access. The token therefore lives in memory first —
+ * the app keeps working — and sessionStorage is only a best-effort mirror that
+ * survives a page reload when the browser allows it. Electron mode never reaches
+ * this code: the token is held by the main process.
+ */
+let memoryToken: string | null = null;
+
+function safeStorage(): Storage | null {
+  try {
+    const storage = window.sessionStorage;
+    const probe = '__isp_probe__';
+    storage.setItem(probe, '1');
+    storage.removeItem(probe);
+    return storage;
+  } catch {
+    return null;
+  }
+}
+
 function browserToken(): string | null {
-  return sessionStorage.getItem(TOKEN_KEY);
+  if (memoryToken) return memoryToken;
+  const storage = safeStorage();
+  if (!storage) return null;
+  try {
+    memoryToken = storage.getItem(TOKEN_KEY);
+  } catch {
+    memoryToken = null;
+  }
+  return memoryToken;
+}
+
+function setBrowserToken(token: string | null): void {
+  memoryToken = token;
+  const storage = safeStorage();
+  if (!storage) return;
+  try {
+    if (token) storage.setItem(TOKEN_KEY, token);
+    else storage.removeItem(TOKEN_KEY);
+  } catch {
+    // Storage refused the write — the in-memory token is enough for this session.
+  }
 }
 
 async function browserRequest(
@@ -58,14 +101,26 @@ async function browserRequest(
   path: string,
   body?: unknown,
 ): Promise<{ status: number; data: unknown }> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   const token = browserToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const res = await fetch(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    // Network-level failure: the local service is not reachable from this page.
+    throw new ApiError(
+      'SERVICE_UNREACHABLE',
+      `تعذّر الوصول إلى الخدمة المحلية (${(err as Error).message}). تأكد من تشغيلها ثم أعد المحاولة.`,
+      0,
+    );
+  }
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   return { status: res.status, data };
@@ -103,7 +158,7 @@ export async function login(username: string, password: string): Promise<{ token
     ? await electron.login(username, password)
     : await browserRequest('POST', '/api/auth/login', { username, password });
   const data = unwrap<{ token: string }>(result);
-  if (!electron) sessionStorage.setItem(TOKEN_KEY, data.token);
+  if (!electron) setBrowserToken(data.token);
   return data;
 }
 
@@ -112,7 +167,7 @@ export async function logout(): Promise<void> {
     if (electron) await electron.logout();
     else await browserRequest('POST', '/api/auth/logout');
   } finally {
-    sessionStorage.removeItem(TOKEN_KEY);
+    setBrowserToken(null);
   }
 }
 

@@ -16,6 +16,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { App } from '../src/renderer/App';
+import { logout } from '../src/renderer/lib/bridge';
 
 const BASE = process.env.ISP_TEST_SERVICE ?? 'http://127.0.0.1:8787';
 
@@ -46,6 +47,19 @@ async function waitFor(predicate: () => boolean, timeoutMs = 8000): Promise<void
     });
   }
   throw new Error('انتهت مدة الانتظار دون تحقق الشرط');
+}
+
+/** Reset the renderer to a logged-out state (memory token + fresh root). */
+async function resetAuth(): Promise<void> {
+  await logout().catch(() => undefined);
+  await act(async () => {
+    root.unmount();
+  });
+  root = createRoot(container);
+  await act(async () => {
+    root.render(React.createElement(App));
+  });
+  await waitFor(() => container.textContent!.includes('اسم المستخدم'));
 }
 
 let container: HTMLDivElement;
@@ -127,16 +141,7 @@ suite('renderer ↔ local service (real HTTP)', () => {
   });
 
   it('rejects a wrong password and shows the real service message', async () => {
-    // Fresh root and no stored session so we are back at the login screen.
-    sessionStorage.clear();
-    await act(async () => {
-      root.unmount();
-    });
-    root = createRoot(container);
-    await act(async () => {
-      root.render(React.createElement(App));
-    });
-    await waitFor(() => container.textContent!.includes('اسم المستخدم'));
+    await resetAuth();
 
     const inputs = Array.from(container.querySelectorAll('input'));
     await act(async () => {
@@ -149,5 +154,37 @@ suite('renderer ↔ local service (real HTTP)', () => {
 
     await waitFor(() => container.textContent!.includes('اسم المستخدم أو كلمة المرور غير صحيحة'), 10_000);
     expect(container.textContent).not.toContain('مبيعات اليوم');
+  });
+});
+
+suite('sandboxed-frame resilience', () => {
+  it('still logs in when sessionStorage throws SecurityError (preview iframe case)', async () => {
+    // Simulate an iframe without allow-same-origin: every storage access throws.
+    const original = Object.getOwnPropertyDescriptor(window, 'sessionStorage');
+    Object.defineProperty(window, 'sessionStorage', {
+      configurable: true,
+      get() {
+        throw new DOMException('The operation is insecure.', 'SecurityError');
+      },
+    });
+
+    try {
+      await resetAuth();
+
+      const inputs = Array.from(container.querySelectorAll('input'));
+      await act(async () => {
+        setValue(inputs[0], 'admin');
+        setValue(inputs[1], 'Admin@123');
+      });
+      await act(async () => {
+        container.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+
+      // Login must complete: the token is held in memory when storage is unavailable.
+      await waitFor(() => container.textContent!.includes('مبيعات اليوم'), 15_000);
+      expect(container.textContent).toContain('لوحة التحكم');
+    } finally {
+      if (original) Object.defineProperty(window, 'sessionStorage', original);
+    }
   });
 });

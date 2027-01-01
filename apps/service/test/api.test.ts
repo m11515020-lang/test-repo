@@ -280,6 +280,59 @@ describe('bulk pricing over HTTP', () => {
   });
 });
 
+describe('websocket channel', () => {
+  it('accepts an authenticated socket and pushes events', async () => {
+    const wsUrl = `${base.replace('http://', 'ws://')}/ws?token=${adminToken}`;
+    const socket = new WebSocket(wsUrl);
+
+    const connected = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('لم يتم استقبال رسالة الاتصال')), 5000);
+      socket.addEventListener('message', (event) => {
+        clearTimeout(timer);
+        resolve(String(event.data));
+      });
+      socket.addEventListener('error', () => {
+        clearTimeout(timer);
+        reject(new Error('فشل الاتصال بالـ WebSocket'));
+      });
+    });
+
+    const hello = JSON.parse(connected);
+    expect(hello.type).toBe('connected');
+    expect(hello.data.userId).toBeTruthy();
+
+    // A real mutation must reach the socket (not a synthetic ping).
+    const received = new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('لم يصل أي حدث')), 5000);
+      socket.addEventListener('message', (event) => {
+        const parsed = JSON.parse(String(event.data));
+        if (parsed.type !== 'connected') {
+          clearTimeout(timer);
+          resolve(parsed.type);
+        }
+      });
+    });
+
+    await call('POST', '/api/packages', { name: 'حدث WS', durationDays: 30 }, adminToken);
+    expect(await received).toBe('package.created');
+    socket.close();
+  });
+
+  it('rejects a socket without a valid token', async () => {
+    const wsUrl = `${base.replace('http://', 'ws://')}/ws?token=bogus`;
+    const socket = new WebSocket(wsUrl);
+    const first = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('لا استجابة')), 5000);
+      socket.addEventListener('message', (event) => {
+        clearTimeout(timer);
+        resolve(String(event.data));
+      });
+    });
+    expect(JSON.parse(first).type).toBe('error');
+    socket.close();
+  });
+});
+
 describe('branches and audit', () => {
   it('creates and updates a branch with an audit trail', async () => {
     const created = await call(

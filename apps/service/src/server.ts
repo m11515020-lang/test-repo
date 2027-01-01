@@ -10,7 +10,9 @@ import { registerCatalogRoutes } from './routes/catalog';
 import { registerPricingRoutes } from './routes/pricing';
 import { registerInvoiceRoutes } from './routes/invoices';
 
-const PUBLIC_PATHS = new Set(['/api/health', '/api/auth/login']);
+// /ws authenticates itself from the ?token= query string inside the socket handler
+// (browsers cannot set an Authorization header on a WebSocket handshake).
+const PUBLIC_PATHS = new Set(['/api/health', '/api/auth/login', '/ws']);
 
 export interface ServerOptions {
   db: () => Db;
@@ -22,6 +24,18 @@ export interface ServerOptions {
 export async function buildServer(opts: ServerOptions): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false, bodyLimit: 4 * 1024 * 1024 });
   await app.register(websocket);
+
+  // Some clients send Content-Type: application/json with no body (e.g. logout).
+  // Treat that as an empty object instead of a server error.
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+    const text = typeof body === 'string' ? body.trim() : '';
+    if (text === '') return done(null, {});
+    try {
+      done(null, JSON.parse(text));
+    } catch {
+      done(Object.assign(new Error('JSON غير صالح في جسم الطلب'), { statusCode: 400 }), undefined);
+    }
+  });
 
   const ctx: ServiceContext = { db: opts.db };
 
@@ -83,6 +97,21 @@ export async function buildServer(opts: ServerOptions): Promise<FastifyInstance>
       const url = new URL(request.url, 'http://127.0.0.1');
       const token = url.searchParams.get('token') ?? '';
       let userId: string | null = null;
+
+      // The service is loopback-only; enforce it here too since this route skips
+      // the shared auth hook.
+      const ip = request.ip;
+      if (!(ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1')) {
+        socket.send(
+          JSON.stringify({
+            type: 'error',
+            data: { message: 'الخدمة المحلية تقبل الاتصالات من هذا الجهاز فقط' },
+            at: new Date().toISOString(),
+          }),
+        );
+        socket.close();
+        return;
+      }
 
       const ready = authenticate(opts.db(), token, '127.0.0.1')
         .then((p) => {

@@ -33,7 +33,8 @@ async function apiFetch(
   body?: unknown,
 ): Promise<{ status: number; data: unknown }> {
   if (!baseUrl) throw new Error('الخدمة المحلية غير جاهزة بعد');
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (sessionToken) headers.Authorization = `Bearer ${sessionToken}`;
   const res = await fetch(`${baseUrl}${apiPath}`, {
     method,
