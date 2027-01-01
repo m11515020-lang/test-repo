@@ -50,10 +50,11 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: ISP-in-a-Box
   deleteAppDataOnUninstall: false # never destroy business data on uninstall
+  # Arabic first: the product is Arabic-first; English kept for admins who need it.
   installerLanguages:
     - ar_SA
     - en_US
-  language: '2057'
+  displayLanguageSelector: true
   runAfterFinish: true
 
 portable:

@@ -41,17 +41,6 @@ jobs:
           set -o pipefail
           npm test 2>&1 | tee test-output.txt
 
-      # Surfaces the real failure reason as a workflow annotation, which is
-      # readable through the API even where full job logs are not reachable.
-      - name: Report failure details
-        if: failure()
-        shell: bash
-        run: |
-          for f in test-output.txt runtime-output.txt builder-output.txt; do
-            [ -f "$f" ] || continue
-            echo "::error title=${f}::$(tail -c 900 "$f" | tr '\n' ' ' | tail -c 900)"
-          done
-
       - name: Build app icon
         run: npm run icon
 
@@ -83,3 +72,14 @@ jobs:
             release/*.blockmap
           if-no-files-found: error
           retention-days: 30
+
+      # Last step: surfaces the real failure reason as a workflow annotation, which
+      # is readable through the API even where full job logs are not reachable.
+      - name: Report failure details
+        if: failure()
+        shell: bash
+        run: |
+          for f in test-output.txt runtime-output.txt apps/desktop/builder-output.txt; do
+            [ -f "$f" ] || continue
+            echo "::error title=${f}::$(tail -c 900 "$f" | tr '\n' ' ' | tail -c 900)"
+          done
