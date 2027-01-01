@@ -62,6 +62,17 @@ jobs:
           npx electron-builder --win --x64 --publish never --config electron-builder.yml 2>&1 | tee builder-output.txt
         working-directory: apps/desktop
 
+      # Runs the exact service bundle that ships inside the installer, from the
+      # unpacked app folder, against a throwaway database: a real install simulation.
+      - name: Smoke-test the service inside the packaged app
+        shell: bash
+        run: |
+          set -o pipefail
+          SERVICE="release/win-unpacked/resources/service/index.js"
+          ls -l "$(dirname "$SERVICE")"
+          node scripts/smoke-packaged-service.mjs --service "$SERVICE" --port 8931 2>&1 | tee smoke-output.txt
+          echo "::notice title=Packaged service smoke::$(tail -25 smoke-output.txt | tr '\n' ' ' | tail -c 3000)"
+
       - name: Show produced artifacts
         shell: pwsh
         run: Get-ChildItem -Recurse release | Select-Object FullName, Length
@@ -82,7 +93,7 @@ jobs:
         if: failure()
         shell: bash
         run: |
-          for f in test-output.txt runtime-output.txt apps/desktop/builder-output.txt; do
+          for f in test-output.txt runtime-output.txt apps/desktop/builder-output.txt smoke-output.txt; do
             [ -f "$f" ] || continue
             echo "::error title=${f}::$(tail -c 4000 "$f" | tr '\n' ' ' | tail -c 3000)"
           done
