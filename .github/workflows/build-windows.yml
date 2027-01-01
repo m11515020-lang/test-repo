@@ -43,22 +43,29 @@ jobs:
 
       # Surfaces the real failure reason as a workflow annotation, which is
       # readable through the API even where full job logs are not reachable.
-      - name: Report test failures
+      - name: Report failure details
         if: failure()
         shell: bash
         run: |
-          tail -c 1200 test-output.txt | while IFS= read -r line; do
-            echo "::error title=Test failure::${line}"
+          for f in test-output.txt runtime-output.txt builder-output.txt; do
+            [ -f "$f" ] || continue
+            echo "::error title=${f}::$(tail -c 900 "$f" | tr '\n' ' ' | tail -c 900)"
           done
 
       - name: Build app icon
         run: npm run icon
 
       - name: Package the local service runtime (win32-x64)
-        run: node scripts/build-service-runtime.mjs
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/build-service-runtime.mjs 2>&1 | tee runtime-output.txt
 
       - name: Build Windows installer and portable app
-        run: npx electron-builder --win --x64 --config electron-builder.yml
+        shell: bash
+        run: |
+          set -o pipefail
+          npx electron-builder --win --x64 --config electron-builder.yml 2>&1 | tee builder-output.txt
         working-directory: apps/desktop
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

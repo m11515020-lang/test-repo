@@ -17,7 +17,7 @@
  *
  * Usage: node scripts/build-service-runtime.mjs [--target-platform win32] [--arch x64]
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -178,9 +178,13 @@ async function main() {
   if (targetPlatform !== process.platform || targetArch !== process.arch) {
     npmArgs.push(`--os=${targetPlatform}`, `--cpu=${targetArch}`);
   }
-  // Windows has no `npm` shim on PATH for spawn without a shell — use npm.cmd.
-  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  execFileSync(npmBin, npmArgs, { cwd: outDir, stdio: 'inherit' });
+  // Windows only exposes npm as a shell script (npm.cmd), and Node refuses to
+  // spawn .cmd files without a shell (EINVAL), so run it through the shell there.
+  if (process.platform === 'win32') {
+    execSync(`npm ${npmArgs.join(' ')}`, { cwd: outDir, stdio: 'inherit' });
+  } else {
+    execFileSync('npm', npmArgs, { cwd: outDir, stdio: 'inherit' });
+  }
 
   // 4) Workspace packages (after npm install so they are not pruned)
   copyWorkspacePackage('shared', 'shared');
