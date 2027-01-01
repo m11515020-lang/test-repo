@@ -1,0 +1,127 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { createClient, type Client } from '@libsql/client';
+
+/**
+ * Migration runner.
+ *
+ * Migration files live in packages/db/prisma/migrations/<timestamp>_<name>/migration.sql.
+ * They are the same SQL files the Prisma CLI produces, so `prisma migrate dev` can be
+ * used on a development machine while a packaged desktop install has no CLI at all —
+ * the app applies pending migrations itself at service start.
+ *
+ * Guarantees:
+ *  - Applied in lexicographic (= timestamp) order, each inside a transaction.
+ *  - Recorded with a SHA-256 checksum; an edited already-applied file is a hard error.
+ *  - Idempotent: re-running applies nothing.
+ */
+
+export interface MigrationResult {
+  applied: string[];
+  alreadyApplied: string[];
+}
+
+const MIGRATIONS_DIR = path.resolve(__dirname, '../prisma/migrations');
+
+function listMigrations(): Array<{ name: string; sql: string; checksum: string }> {
+  if (!fs.existsSync(MIGRATIONS_DIR)) return [];
+  return fs
+    .readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => d.name)
+    .sort()
+    .map((name) => {
+      const file = path.join(MIGRATIONS_DIR, name, 'migration.sql');
+      const sql = fs.readFileSync(file, 'utf8');
+      return {
+        name,
+        sql,
+        checksum: crypto.createHash('sha256').update(sql).digest('hex'),
+      };
+    });
+}
+
+/** Execute raw SQL script (split on statement boundaries, Prisma-style). */
+async function executeScript(client: Client, sql: string): Promise<void> {
+  const statements = sql
+    .split(/;\s*(?:\r?\n|$)/)
+    .map((s) => s.replace(/^\s*(--[^\n]*\n\s*)*/g, '').trim())
+    .filter((s) => s.length > 0);
+  for (const stmt of statements) {
+    await client.execute(stmt);
+  }
+}
+
+export async function runMigrations(databaseUrl: string): Promise<MigrationResult> {
+  ensureDbDir(databaseUrl);
+  const client = createClient({ url: databaseUrl });
+  const applied: string[] = [];
+  const alreadyApplied: string[] = [];
+  try {
+    await client.execute('PRAGMA journal_mode=WAL');
+    await client.execute('PRAGMA busy_timeout=5000');
+    await client.execute('PRAGMA foreign_keys=ON');
+
+    await client.execute(`CREATE TABLE IF NOT EXISTS "_isp_migrations" (
+      "name" TEXT NOT NULL PRIMARY KEY,
+      "checksum" TEXT NOT NULL,
+      "appliedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+
+    const done = await client.execute('SELECT name, checksum FROM "_isp_migrations"');
+    const appliedMap = new Map<string, string>(
+      done.rows.map((r) => [String(r.name), String(r.checksum)]),
+    );
+
+    for (const mig of listMigrations()) {
+      const existing = appliedMap.get(mig.name);
+      if (existing) {
+        if (existing !== mig.checksum) {
+          throw new Error(
+            `الهجرة ${mig.name} عُدّلت بعد تطبيقها (checksum mismatch). أنشئ هجرة جديدة بدل تعديل القديمة.`,
+          );
+        }
+        alreadyApplied.push(mig.name);
+        continue;
+      }
+      await client.execute('BEGIN');
+      try {
+        await executeScript(client, mig.sql);
+        await client.execute({
+          sql: 'INSERT INTO "_isp_migrations" ("name","checksum") VALUES (?,?)',
+          args: [mig.name, mig.checksum],
+        });
+        await client.execute('COMMIT');
+      } catch (err) {
+        await client.execute('ROLLBACK');
+        throw new Error(`فشلت الهجرة ${mig.name}: ${(err as Error).message}`);
+      }
+      applied.push(mig.name);
+    }
+  } finally {
+    client.close();
+  }
+  return { applied, alreadyApplied };
+}
+
+/** Ensure the parent directory of a file: URL exists (SQLite cannot create directories). */
+export function ensureDbDir(url: string): void {
+  if (!url.startsWith('file:')) return;
+  const filePath = url.replace(/^file:/, '');
+  if (filePath.includes(':')) return; // non-file libsql targets (http/turso)
+  const dir = path.dirname(filePath);
+  if (dir && dir !== '.') fs.mkdirSync(dir, { recursive: true });
+}
+
+/** Build the SQLite URL used by both the migration runner and the Prisma adapter. */
+export function resolveSqliteUrl(): string {
+  if (process.env.DATABASE_URL) {
+    ensureDbDir(process.env.DATABASE_URL);
+    return process.env.DATABASE_URL;
+  }
+  const dataDir =
+    process.env.ISP_DATA_DIR ?? path.resolve(__dirname, '../../../data');
+  fs.mkdirSync(dataDir, { recursive: true });
+  return `file:${path.join(dataDir, 'isp.db')}`;
+}

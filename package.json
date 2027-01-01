@@ -1,0 +1,30 @@
+{
+  "name": "isp-in-a-box",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ISP-in-a-Box — desktop ISP management (Electron + React + local Node service + SQLite/Prisma)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "build:deps": "npm run build -w @isp/shared && npm run build -w @isp/db && npm run build -w @isp/core",
+    "build:service": "npm run build -w @isp/service",
+    "build:desktop": "npm run build -w @isp/desktop",
+    "build": "npm run build:deps && npm run build:service && npm run build:desktop",
+    "test": "npm run build:deps && npm run test -w @isp/core && npm run test -w @isp/service",
+    "test:ui": "npm run build:desktop && npm run test -w @isp/desktop",
+    "test:all": "npm run test && npm run test:ui",
+    "dev:service": "npm run build:deps && npm run dev -w @isp/service",
+    "dev:desktop": "npm run build:deps && npm run build:service && npm run dev -w @isp/desktop",
+    "start": "npm run build && electron apps/desktop",
+    "db:migrate": "npm run db:migrate -w @isp/db",
+    "db:seed": "npm run build:deps && npm run db:seed -w @isp/db"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@prisma/adapter-libsql": "^6.19.3"
+  }
+}
