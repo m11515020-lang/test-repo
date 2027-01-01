@@ -54,10 +54,10 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          npx electron-builder --win --x64 --config electron-builder.yml 2>&1 | tee builder-output.txt
+          # --publish never: the artifact is uploaded by this workflow, not by
+          # electron-builder (which otherwise tries to create a release in CI).
+          npx electron-builder --win --x64 --publish never --config electron-builder.yml 2>&1 | tee builder-output.txt
         working-directory: apps/desktop
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Show produced artifacts
         shell: pwsh
@@ -81,5 +81,5 @@ jobs:
         run: |
           for f in test-output.txt runtime-output.txt apps/desktop/builder-output.txt; do
             [ -f "$f" ] || continue
-            echo "::error title=${f}::$(tail -c 900 "$f" | tr '\n' ' ' | tail -c 900)"
+            echo "::error title=${f}::$(tail -c 4000 "$f" | tr '\n' ' ' | tail -c 3000)"
           done
