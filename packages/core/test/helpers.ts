@@ -1,8 +1,7 @@
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { runMigrations, initDb, closeDb, toSqliteUrl } from '@isp/db';
+import { runMigrations, initDb, closeDb, toSqliteUrl, removeDbFiles } from '@isp/db';
 import type { Db } from '@isp/db';
 import { PERMISSIONS } from '@isp/shared';
 import { hashPassword, type Actor } from '../src';
@@ -67,10 +66,8 @@ export async function createTestCtx(): Promise<TestCtx> {
 
   const cleanup = async () => {
     await closeDb();
-    for (const suffix of ['', '-wal', '-shm']) {
-      const f = `${url.replace('file:', '')}${suffix}`;
-      if (fs.existsSync(f)) fs.unlinkSync(f);
-    }
+    // Windows releases the file handle slightly after close — retried inside.
+    removeDbFiles(url);
   };
 
   return {

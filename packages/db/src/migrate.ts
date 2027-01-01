@@ -145,6 +145,35 @@ export function toSqliteUrl(filePathOrUrl: string): string {
   return `file:${filePathOrUrl.replace(/\\/g, '/')}`;
 }
 
+/**
+ * Delete a SQLite database file (plus its -wal/-shm companions).
+ *
+ * Windows keeps the file handle for a moment after the connection is closed, so
+ * an immediate unlink fails with EBUSY. We retry briefly and, if the file still
+ * cannot be removed, leave it behind instead of failing the caller: a stray temp
+ * database is harmless, a failed backup/restore is not.
+ */
+export function removeDbFiles(url: string, attempts = 20): void {
+  if (!url.startsWith('file:')) return;
+  const filePath = url.slice('file:'.length).split('?')[0];
+  if (!filePath) return;
+  for (const suffix of ['', '-wal', '-shm']) {
+    const target = `${filePath}${suffix}`;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
+      try {
+        fs.rmSync(target, { force: true });
+        break;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === 'ENOENT') break;
+        if (attempt === attempts - 1) return; // give up quietly, keep running
+        const hint = new Int32Array(new SharedArrayBuffer(4));
+        Atomics.wait(hint, 0, 0, 50);
+      }
+    }
+  }
+}
+
 /** Ensure the parent directory of a file: URL exists (SQLite cannot create directories). */
 export function ensureDbDir(url: string): void {
   const isFileUrl = url.startsWith('file:');

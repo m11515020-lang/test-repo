@@ -4,12 +4,11 @@
  * Nothing is mocked except the clock-sensitive expectations.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { closeDb, getPrisma, initDb, runMigrations, toSqliteUrl } from '@isp/db';
+import { closeDb, getPrisma, initDb, runMigrations, toSqliteUrl, removeDbFiles } from '@isp/db';
 import { hashPassword } from '@isp/core';
 import { PERMISSIONS } from '@isp/shared';
 import { buildServer } from '../src/server';
@@ -78,10 +77,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await closeDb();
-  for (const suffix of ['', '-wal', '-shm']) {
-    const f = `${url.replace('file:', '')}${suffix}`;
-    if (fs.existsSync(f)) fs.unlinkSync(f);
-  }
+  // Windows releases the file handle slightly after close — retried inside.
+  removeDbFiles(url);
 });
 
 describe('first run of an installed app', () => {
